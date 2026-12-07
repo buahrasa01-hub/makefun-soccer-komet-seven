@@ -1,0 +1,8 @@
+:root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #10131d; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+body { display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, #29223a 0, #111520 70%); }
+#stage { width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); position: relative; box-shadow: 0 24px 90px #05070bdd; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-aspect-ratio: 16/9) { #stage { width: 100vw; height: 56.25vw; } }
