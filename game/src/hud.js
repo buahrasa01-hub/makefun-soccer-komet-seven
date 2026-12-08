@@ -8,8 +8,8 @@ function button(ctx, x, y, w, h, title, value, active = false) {
 }
 export function drawMenu(ctx, world, time) {
   const s = world.state, selected = s.config.club, club = CLUBS[selected], enemy = CLUBS[s.config.opponent];
-  ctx.fillStyle = '#0c1018a8'; ctx.fillRect(0, 0, 1280, 720);
-  panel(ctx, 35, 25, 1210, 650, '#10151be8', '#f2d69b44');
+  ctx.fillStyle = '#0c101866'; ctx.fillRect(0, 0, 1280, 720);
+  panel(ctx, 35, 25, 1210, 650, '#10151bd9', '#f2d69b44');
   label(ctx, 'KOMET', 73, 73, 47, '#fff4cf', 950); label(ctx, 'SEVEN', 248, 73, 47, '#f3ce5a', 950);
   label(ctx, 'NIGHT MARKET CUP', 77, 112, 13, '#f0bd72', 850); label(ctx, 'ROOFTOP LEAGUE  •  JAKARTA, INDONESIA', 77, 135, 10, '#aab6b4', 700);
   // Animated lantern motif.
