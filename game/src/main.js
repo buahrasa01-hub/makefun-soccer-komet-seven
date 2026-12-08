@@ -1,4 +1,5 @@
 import { CLUBS, DIFFICULTIES, FORMATIONS, MODES, TACTICS, VENUES, DT, FIELD, W, H, clamp } from './config.js';
+import { SCENARIOS, DRILLS } from './challenges.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createWorld } from './world.js';
@@ -35,22 +36,24 @@ function beginMatch() {
 }
 function cycle(field, amount = 1) {
   const cfg = world.state.config;
-  const sizes = { club: 8, mode: 3, difficulty: 3, formation: 3, tactic: 3, venue: 4 };
+  const sizes = { club: CLUBS.length, mode: MODES.length, difficulty: DIFFICULTIES.length, formation: FORMATIONS.length, tactic: TACTICS.length, venue: VENUES.length, scenario: SCENARIOS.length, drill: DRILLS.length };
   cfg[field] = (cfg[field] + amount + sizes[field]) % sizes[field];
-  if (field === 'club') cfg.opponent = (cfg.club + 3) % CLUBS.length;
+  if (field === 'club') cfg.opponent = Math.floor(cfg.club / 20) * 20 + ((cfg.club % 20) + 7) % 20;
   if (field === 'venue') audio.setRain(VENUES[cfg.venue].rain);
 }
 function menuInput() {
   if (input.just('arrowleft')) { if (menuIndex === 0) cycle('club', -1); else cycle(['mode', 'difficulty', 'formation', 'tactic', 'venue'][menuIndex - 1], -1); }
   if (input.just('arrowright')) { if (menuIndex === 0) cycle('club'); else cycle(['mode', 'difficulty', 'formation', 'tactic', 'venue'][menuIndex - 1]); }
   const number = input.matching(/^[1-8]$/);
-  if (number && input.just(number)) { world.state.config.club = Number(number) - 1; world.state.config.opponent = (world.state.config.club + 3) % CLUBS.length; }
+  if (number && input.just(number)) { world.state.config.club = Number(number) - 1; world.state.config.opponent = (world.state.config.club + 7) % 20; }
   if (input.just('arrowup')) menuIndex = (menuIndex + 5) % 6;
   if (input.just('arrowdown')) menuIndex = (menuIndex + 1) % 6;
   if (input.just('d')) cycle('difficulty');
   if (input.just('f')) cycle('formation');
   if (input.just('t')) cycle('tactic');
   if (input.just('v')) cycle('venue');
+  if (input.just('c')) cycle('scenario');
+  if (input.just('x')) cycle('drill');
   if (input.just('enter', ' ')) beginMatch();
   if (input.just('m')) { muted = !muted; audio.setMuted(muted); }
   input.consume();
@@ -134,24 +137,68 @@ function stageShot() {
   const shot = params.get('shot');
   if (!shot) return false;
   const chosen = ['start', 'play', 'end', 'goal'].includes(shot) ? shot : 'start';
-  world.state.config.club = 0; world.state.config.opponent = 3; world.state.config.mode = 0; world.state.config.venue = chosen === 'play' ? 1 : 0;
+  world.state.config.club = 0; world.state.config.opponent = 3; world.state.config.mode = 0; world.state.config.venue = 0;
   world.resetMatch(); world.state.shotMode = true; world.state.screen = chosen === 'start' ? 'menu' : 'play';
   screen = chosen === 'start' ? 'menu' : chosen === 'end' ? 'end' : 'play';
   if (chosen === 'end') {
-    world.state.score = [3, 2]; world.state.time = 90; world.state.half = 2; world.state.result = 'COMETS TAKE THE NIGHT';
-    world.state.commentary = 'FULL TIME IN JAKARTA! THE COMETS HOLD ON FOR A THRILLING WIN.';
+    world.state.score = [3, 2]; world.state.time = 90; world.state.half = 2; world.state.result = 'AURELIA TAKES THE CROWN';
+    world.state.commentary = 'FULL TIME IN THE SKY PALACE! AURELIA HOLDS ON FOR A THRILLING WIN.';
     Object.assign(world.state.stats[0], { shots: 12, onTarget: 7, passes: 114, tackles: 18, saves: 2, xg: 2.46 });
     Object.assign(world.state.stats[1], { shots: 9, onTarget: 5, passes: 92, tackles: 21, saves: 4, xg: 1.82 });
     world.state.shots = [{ x: 370, y: 470, team: 0 }, { x: 510, y: 330, team: 0 }, { x: 850, y: 280, team: 1 }, { x: 924, y: 446, team: 0, goal: true }, { x: 730, y: 350, team: 1 }, { x: 1024, y: 400, team: 0, goal: true }, { x: 288, y: 380, team: 1 }];
+    world.state.subsUsed = [3, 2]; world.state.morale.level = [.86, .38];
   }
   if (chosen === 'play' || chosen === 'goal') {
-    world.state.time = 52.2; world.state.half = 2; world.state.score = chosen === 'goal' ? [2, 1] : [1, 1];
+    world.state.time = 67.4; world.state.half = 2; world.state.score = chosen === 'goal' ? [2, 1] : [2, 1];
     world.state.phase = chosen === 'goal' ? 'goal' : 'play'; world.state.phaseTimer = chosen === 'goal' ? 4 : 0;
-    world.state.banner = chosen === 'goal' ? 'GOAL!' : ''; world.state.commentary = chosen === 'goal' ? 'JAKARTA COMETS • WHAT A FINISH!' : 'COMETS BREAK DOWN THE RIGHT • SPACE OPENS UP!';
-    world.state.teams.forEach((side, ti) => side.forEach((p, i) => { p.x = ti ? 1070 - i * 88 : 230 + i * 108; p.y = 250 + ((i * 69 + ti * 55) % 340); p.anim = i * .9 + time; }));
-    world.state.selected = 5; world.state.ball.x = chosen === 'goal' ? 1125 : 780; world.state.ball.y = chosen === 'goal' ? 410 : 352; world.state.ball.vx = chosen === 'goal' ? 0 : 200; world.state.ball.vy = chosen === 'goal' ? 0 : 56; world.state.ball.owner = chosen === 'goal' ? null : world.state.teams[0][5];
+    world.state.banner = chosen === 'goal' ? 'GOAL!' : ''; world.state.commentary = chosen === 'goal' ? 'JAKARTA AURELIA • WHAT A FINISH!' : 'AURELIA BREAK DOWN THE RIGHT • SPACE OPENS UP!';
+    world.state.teams.forEach((side, ti) => side.forEach((p, i) => { p.x = p.homeX + (ti ? -34 : 44) + ((i * 37) % 40) - 20; p.y = p.homeY + ((i * 53 + ti * 29) % 56) - 28; p.anim = i * .9 + time; }));
+    world.state.selected = 9; world.state.ball.x = chosen === 'goal' ? 1125 : 780; world.state.ball.y = chosen === 'goal' ? 410 : 352; world.state.ball.vx = chosen === 'goal' ? 0 : 200; world.state.ball.vy = chosen === 'goal' ? 0 : 56; world.state.ball.owner = chosen === 'goal' ? null : world.state.teams[0][9];
     world.state.stamina = .64; world.state.stats[0].shots = 6; world.state.stats[0].onTarget = 3; world.state.stats[1].shots = 4; world.state.stats[1].onTarget = 2;
     world.state.toast = chosen === 'goal' ? { text: 'FIRST GOAL', icon: '★', time: 4 } : null;
+    if (chosen === 'play') {
+      // Hero shot in the 3D behind-player camera: selected #10 large in the
+      // foreground, teammates and opponents layered down the pitch to the
+      // far goal and east stand.
+      world.state.camera = 3;
+      const place = (team, i, x, y, vx, vy) => {
+        const p = world.state.teams[team][i];
+        p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.anim = i * .9 + team * 1.7;
+      };
+      place(0, 9, 742, 452, 185, -24);   // selected, ball at his feet
+      place(0, 8, 962, 330, 150, 18);
+      place(0, 10, 918, 552, 142, -30);
+      place(0, 7, 948, 232, 128, 34);
+      place(0, 6, 688, 566, 96, -14);
+      place(0, 5, 842, 286, 104, 22);
+      place(0, 4, 626, 430, 60, 10);
+      place(1, 4, 896, 448, -128, 16);   // presser facing the camera
+      place(1, 5, 1006, 512, -112, -20);
+      place(1, 2, 1046, 322, -86, 26);
+      place(1, 3, 1072, 540, -92, -16);
+      place(1, 6, 1018, 408, -104, 8);
+      place(1, 0, 1148, 392, -18, 0);    // keeper in the far goal
+      // Remaining players spread in shape, not clustered on the goalmouth.
+      place(0, 0, 392, 420, 20, 0); place(0, 1, 548, 300, 70, 12);
+      place(0, 2, 566, 520, 66, -10); place(0, 3, 610, 392, 74, 6);
+      place(1, 1, 1088, 238, -70, 14); place(1, 7, 1058, 452, -96, -8);
+      place(1, 8, 982, 262, -88, 18); place(1, 9, 1104, 596, -76, -14);
+      place(1, 10, 1036, 640, -82, -6);
+      world.state.teams[0][9].anim = .65;
+      world.state.ball.x = 770; world.state.ball.y = 462; world.state.ball.z = 0;
+      world.state.ball.vx = 120; world.state.ball.vy = -14;
+      world.state.ball.owner = world.state.teams[0][9];
+      // Aurelia showcase: royal decree, monsoon, VAR offside line, sub board, morale swing.
+      world.state.weather.phase = 0; world.state.weather.next = 1; world.state.weather.soaked = .15;
+      world.state.weather.windStrength = .2; world.state.weather.windAngle = -.35;
+      world.state.offsideFlash = 0; world.state.offsideLine = null;
+      world.state.subBoard = null;
+      world.state.subsUsed = [1, 1];
+      world.state.morale.level = [.78, .42]; world.state.morale.momentum = .62;
+      world.state.decree.index = 0; world.state.decree.prestige = [74, 46];
+      world.state.chain = { team: 0, count: 10, best: 10 }; world.state.stats[0].passes = 87; world.state.stats[0].tackles = 9;
+      world.state.commentary = 'TEN-PASS TEMPO CHAIN — PHOENIX CAN\'T GET NEAR IT!';
+    }
   }
   return true;
 }

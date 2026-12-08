@@ -2,12 +2,21 @@ import { FIELD, H, W, clamp, lerp } from './config.js';
 
 export const TAU = Math.PI * 2;
 
-// The simulation remains a flat 1056 x 436 field. This camera projects it into a
-// broadcast-style trapezoid while every gameplay coordinate stays unchanged.
+// The simulation remains a flat 1056 x 436 field. Broadcast camera high in
+// the side tribune: a wide, bright trapezoid pitch fills the frame (far
+// touchline shorter than the near one), with the circular bowl of colourful
+// seats wrapping all four sides. Gameplay coordinates stay unchanged.
 export const PITCH = {
-  farY: 244, nearY: 674,
-  farL: 252, farR: 1028,
-  nearL: 38, nearR: 1242,
+  farY: 248, nearY: 562,
+  farL: 322, farR: 958,
+  nearL: 202, nearR: 1078,
+  // Screen corners of the pitch: far-left, far-right, near-right, near-left.
+  // Pulled in on every side so the far stand gets three full seated tiers
+  // and both side tribunes read as real tiered stands, not seat strips.
+  corners: [
+    { x: 322, y: 248 }, { x: 958, y: 248 },
+    { x: 1078, y: 562 }, { x: 202, y: 562 },
+  ],
 };
 
 export const rnd = (n) => {
@@ -15,17 +24,121 @@ export const rnd = (n) => {
   return x - Math.floor(x);
 };
 
-export function project(x, y, z = 0) {
-  const u = clamp((x - FIELD.left) / (FIELD.right - FIELD.left), -.06, 1.06);
-  const v = clamp((y - FIELD.top) / (FIELD.bottom - FIELD.top), -.04, 1.04);
-  const depth = Math.pow(clamp(v, 0, 1), 1.08);
-  const left = lerp(PITCH.farL, PITCH.nearL, depth);
-  const right = lerp(PITCH.farR, PITCH.nearR, depth);
-  const scale = .84 + depth * .68;
+// ---- True perspective camera (camera 3, "3D Behind") ---------------------
+// World axes: x goal-to-goal (east = attack), y north-to-south touchline,
+// z up. The camera sits behind and above the selected player, over his
+// shoulder, looking down the pitch toward the attacking goal, so figures
+// near the lens are huge and the far goal/stands shrink to the horizon.
+const VIEW = { mode: 0, cam: null };
+const FOCAL = 760, CENTER_X = 640, CENTER_Y = 332, NEAR = 28;
+export function is3D() { return VIEW.mode === 3 && !!VIEW.cam; }
+export function setView(mode, cameraPos = null, lookTarget = null) {
+  VIEW.mode = mode;
+  if (mode !== 3 || !cameraPos || !lookTarget) { VIEW.cam = null; return; }
+  const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) });
+  const norm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+  const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+  const fwd = norm(sub(lookTarget, cameraPos));
+  const right = norm(cross({ x: 0, y: 0, z: 1 }, fwd)); // south when facing east
+  const up = cross(fwd, right);
+  VIEW.cam = { pos: { ...cameraPos }, fwd, right, up };
+}
+function toCam(x, y, z = 0) {
+  const c = VIEW.cam;
+  const dx = x - c.pos.x, dy = y - c.pos.y, dz = z - (c.pos.z || 0);
   return {
-    x: left + clamp(u, 0, 1) * (right - left),
-    y: lerp(PITCH.farY, PITCH.nearY, depth) - z * (.64 + depth * .36),
-    scale, u, v, depth,
+    x: dx * c.right.x + dy * c.right.y + dz * c.right.z,
+    y: dx * c.up.x + dy * c.up.y + dz * c.up.z,
+    z: dx * c.fwd.x + dy * c.fwd.y + dz * c.fwd.z,
+  };
+}
+function camToScreen(p) {
+  const z = Math.max(p.z, 1);
+  return {
+    x: CENTER_X + FOCAL * p.x / z,
+    y: CENTER_Y - FOCAL * p.y / z,
+    // Figure scale falls with real distance: ~3.0 at the selected player
+    // (~185 units away), ~0.9 at the far goal (~620 away).
+    scale: clamp(560 / z, .18, 4.4),
+    depth: p.z, behind: p.z < NEAR,
+  };
+}
+// Clip a world-space polygon against the near plane, then project it.
+// Without this, pitch aprons/stripes crossing behind the lens would flip.
+export function fillWorldPoly(ctx, points, fill) {
+  if (!is3D()) { fillPoly(ctx, points.map(p => project(p.x, p.y, p.z || 0)), fill); return; }
+  let poly = points.map(p => toCam(p.x, p.y, p.z || 0));
+  const clipped = [];
+  for (let i = 0; i < poly.length; i += 1) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const aIn = a.z >= NEAR, bIn = b.z >= NEAR;
+    if (aIn) clipped.push(a);
+    if (aIn !== bIn) {
+      const t = (NEAR - a.z) / (b.z - a.z);
+      clipped.push({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: NEAR });
+    }
+  }
+  poly = clipped;
+  if (poly.length < 3) return;
+  pathPoly(ctx, poly.map(camToScreen));
+  ctx.fillStyle = fill; ctx.fill();
+}
+export function clipWorldSegment(a, b) {
+  if (!is3D()) return [project(a.x, a.y, a.z || 0), project(b.x, b.y, b.z || 0)];
+  let p = toCam(a.x, a.y, a.z || 0), q = toCam(b.x, b.y, b.z || 0);
+  if (p.z < NEAR && q.z < NEAR) return null;
+  if (p.z < NEAR || q.z < NEAR) {
+    const t = (NEAR - p.z) / (q.z - p.z);
+    const hit = { x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t), z: NEAR };
+    if (p.z < NEAR) p = hit; else q = hit;
+  }
+  return [camToScreen(p), camToScreen(q)];
+}
+
+export function project(x, y, z = 0) {
+  const u = (x - FIELD.left) / (FIELD.right - FIELD.left);
+  const v = (y - FIELD.top) / (FIELD.bottom - FIELD.top);
+  if (is3D()) return { ...camToScreen(toCam(x, y, z)), u, v };
+  // Broadcast: u runs goal-to-goal, v far touchline to near touchline.
+  // Values outside 0..1 extrapolate, so aprons and stands can be drawn in
+  // the same projected space as the pitch.
+  const [a, b, c, d] = PITCH.corners;
+  // Bilinear interpolation across the four pitch corners.
+  const topX = lerp(a.x, b.x, u), topY = lerp(a.y, b.y, u);
+  const botX = lerp(d.x, c.x, u), botY = lerp(d.y, c.y, u);
+  // Scale follows depth only: far touchline smallest, near touchline largest.
+  const closeness = clamp(v, 0, 1);
+  const scale = .60 + closeness * .40;
+  return {
+    x: lerp(topX, botX, v),
+    y: lerp(topY, botY, v) - z * scale,
+    scale, u, v, depth: closeness,
+  };
+}
+
+export function unproject(sx, sy) {
+  if (is3D()) {
+    // Cast the screen ray back onto the ground plane (z = 0).
+    const c = VIEW.cam, a = (sx - CENTER_X) / FOCAL, b = -(sy - CENTER_Y) / FOCAL;
+    const dir = {
+      x: c.fwd.x + c.right.x * a + c.up.x * b,
+      y: c.fwd.y + c.right.y * a + c.up.y * b,
+      z: c.fwd.z + c.right.z * a + c.up.z * b,
+    };
+    if (dir.z < -.01) {
+      const t = -(c.pos.z || 0) / dir.z;
+      return { x: c.pos.x + dir.x * t, y: c.pos.y + dir.y * t };
+    }
+    return { x: c.pos.x + c.fwd.x * 420, y: c.pos.y + c.fwd.y * 420 };
+  }
+  // Inverse of project() for mouse aiming: screen point -> field coords.
+  const [a, b, c, d] = PITCH.corners;
+  const v = clamp((sy - a.y) / (d.y - a.y), -.2, 1.2);
+  const leftX = lerp(a.x, d.x, v), rightX = lerp(b.x, c.x, v);
+  const u = clamp((sx - leftX) / Math.max(1, rightX - leftX), -.2, 1.2);
+  return {
+    x: FIELD.left + u * (FIELD.right - FIELD.left),
+    y: FIELD.top + v * (FIELD.bottom - FIELD.top),
   };
 }
 
